@@ -15,7 +15,6 @@ jobs:
           rm -rf VIPUssd
           mkdir -p VIPUssd
           unzip -o VIP-BOT-PRO-APP-completo.zip -d VIPUssd
-          ls -la VIPUssd
 
       - uses: actions/setup-java@v4
         with:
@@ -26,12 +25,34 @@ jobs:
         with:
           gradle-version: '8.4'
 
-      - name: Build debug APK (guarda o log)
+      - name: Compilar o APK debug
         working-directory: VIPUssd
         shell: bash
         run: |
           set -o pipefail
           gradle assembleDebug --no-daemon --stacktrace 2>&1 | tee ../build.log
+
+      - name: Mostrar os erros de compilação aqui mesmo
+        if: always()
+        shell: bash
+        run: |
+          #!/usr/bin/env bash
+          # Mostra os erros de compilação no próprio run do GitHub (Annotations e Summary), sem descarregar nada
+          LOG="build.log"
+          [ -f "$LOG" ] || { echo "Sem build.log"; exit 0; }
+          grep -E "^[^ ].*\.java:[0-9]+: error: " "$LOG" | while IFS= read -r linha; do
+            caminho=$(echo "$linha" | sed -E 's/^(.*\.java):([0-9]+): error: (.*)$/\1/' | sed -E 's#^/home/runner/work/[^/]+/[^/]+/##')
+            numero=$(echo "$linha" | sed -E 's/^(.*\.java):([0-9]+): error: (.*)$/\2/')
+            mensagem=$(echo "$linha" | sed -E 's/^(.*\.java):([0-9]+): error: (.*)$/\3/')
+            echo "::error file=${caminho},line=${numero}::${mensagem}"
+          done
+          {
+            echo "## Erros de compilação"
+            echo ""
+            echo '```'
+            grep -E "\.java:[0-9]+: error: |What went wrong|Execution failed|FAILURE" -A3 "$LOG" | head -150
+            echo '```'
+          } >> "${GITHUB_STEP_SUMMARY:-/dev/stdout}"
 
       - name: Enviar o log de compilação
         if: always()
@@ -47,3 +68,4 @@ jobs:
         with:
           name: VIP-BOT-PRO-v5.3-debug
           path: VIPUssd/app/build/outputs/apk/debug/app-debug.apk
+          
